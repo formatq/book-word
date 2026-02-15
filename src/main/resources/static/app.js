@@ -129,7 +129,7 @@ function renderNextWordsChunk(reset = false) {
     renderedWordsCount += nextChunk.length;
 
     wordsBody.insertAdjacentHTML("beforeend", nextChunk.map(word => `
-        <tr>
+        <tr data-word-id="${word.id}">
             <td><strong>${escapeHtml(word.text)}</strong></td>
             <td>${word.totalFrequency}</td>
             <td>${word.booksCount}</td>
@@ -144,7 +144,7 @@ function renderNextWordsChunk(reset = false) {
 
     wordsBody.querySelectorAll(".js-known-btn:not([data-bound='true'])").forEach(button => {
         button.dataset.bound = "true";
-        button.addEventListener("click", () => markKnown(button.dataset.id));
+        button.addEventListener("click", () => markKnown(button.dataset.id, button));
     });
 
     if (renderedWordsCount >= loadedWords.length) {
@@ -154,8 +154,9 @@ function renderNextWordsChunk(reset = false) {
     }
 }
 
-async function markKnown(wordId) {
+async function markKnown(wordId, button) {
     try {
+        button.disabled = true;
         const response = await fetch(`/words/${wordId}/known`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -165,8 +166,9 @@ async function markKnown(wordId) {
             const payload = await readJsonSafely(response);
             throw new Error(payload?.error || `Failed to update word (${response.status})`);
         }
-        await loadWords();
+        applyKnownLocally(wordId, button);
     } catch (error) {
+        button.disabled = false;
         setUploadStatus(error.message || "Failed to update word.", true);
     }
 }
@@ -191,6 +193,62 @@ function escapeHtml(value) {
         .replaceAll(">", "&gt;")
         .replaceAll("\"", "&quot;")
         .replaceAll("'", "&#39;");
+}
+
+function applyKnownLocally(wordId, button) {
+    const id = Number(wordId);
+    const word = loadedWords.find(item => item.id === id);
+    if (word) {
+        word.known = true;
+    }
+
+    const row = button.closest("tr");
+    if (!row) {
+        return;
+    }
+
+    if (!includeKnownInput.checked) {
+        row.remove();
+        loadedWords = loadedWords.filter(item => item.id !== id);
+        renderedWordsCount = Math.max(0, renderedWordsCount - 1);
+        refillViewportIfNeeded();
+        updateScrollStatusText();
+        if (renderedWordsCount === 0 && loadedWords.length === 0) {
+            wordsBody.innerHTML = '<tr><td colspan="5" class="empty">No words for current filters.</td></tr>';
+            wordsScrollStatus.textContent = "";
+        }
+        return;
+    }
+
+    const badge = row.querySelector(".badge");
+    if (badge) {
+        badge.classList.add("known");
+        badge.textContent = "Known";
+    }
+    button.textContent = "Already known";
+    button.disabled = true;
+}
+
+function refillViewportIfNeeded() {
+    if (renderedWordsCount >= loadedWords.length) {
+        return;
+    }
+    const rows = wordsBody.querySelectorAll("tr[data-word-id]").length;
+    if (rows < WORDS_PAGE_SIZE) {
+        renderNextWordsChunk();
+    }
+}
+
+function updateScrollStatusText() {
+    if (!loadedWords.length) {
+        wordsScrollStatus.textContent = "";
+        return;
+    }
+    if (renderedWordsCount >= loadedWords.length) {
+        wordsScrollStatus.textContent = `Showing all ${loadedWords.length} words.`;
+    } else {
+        wordsScrollStatus.textContent = `Showing ${renderedWordsCount} of ${loadedWords.length} words. Scroll down to load more.`;
+    }
 }
 
 function setupWordsObserver() {
