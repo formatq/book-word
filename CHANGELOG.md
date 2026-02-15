@@ -17,6 +17,11 @@ All notable changes to this project are documented here.
 
 - Refactored `WordService.listWords(...)` to use aggregated query data, avoiding per-word DB access.
 - Added aggregate projection query in `BookWordRepository.summarizeWords(...)`.
+- Added `knownAt` timestamp tracking for words:
+  - persisted in `Word`
+  - set when marking known
+  - cleared when marking unknown
+  - exposed in `/words` and `/words/{id}` response DTOs and `PATCH /words/{id}/known` response
 - Refactored `BookService.importBook(...)` into a batch pipeline:
   - in-memory per-word aggregation
   - bulk lookup of existing words

@@ -87,7 +87,10 @@ class BookServiceTest {
             return saved;
         });
 
-        Word existingBanana = new Word(2L, "banana", false);
+        Word existingBanana = new Word();
+        existingBanana.setId(2L);
+        existingBanana.setText("banana");
+        existingBanana.setKnown(false);
         when(wordRepository.findAllByTextLowerIn(eq(Set.of("apple", "banana", "cherry"))))
                 .thenReturn(List.of(existingBanana));
         when(wordRepository.saveAll(anyList())).thenAnswer(invocation -> assignWordIds(invocation.getArgument(0), 100L));

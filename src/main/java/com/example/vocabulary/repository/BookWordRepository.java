@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -15,6 +16,7 @@ public interface BookWordRepository extends JpaRepository<BookWord, Long> {
         Long getWordId();
         String getWordText();
         boolean isKnown();
+        Instant getKnownAt();
         long getTotalFrequency();
         long getBooksCount();
     }
@@ -29,13 +31,14 @@ public interface BookWordRepository extends JpaRepository<BookWord, Long> {
             SELECT w.id AS wordId,
                    w.text AS wordText,
                    w.known AS known,
+                   w.knownAt AS knownAt,
                    SUM(bw.frequency) AS totalFrequency,
                    COUNT(bw.id) AS booksCount
             FROM BookWord bw
             JOIN bw.word w
             WHERE (:bookId IS NULL OR bw.book.id = :bookId)
               AND (:includeKnown = true OR w.known = false)
-            GROUP BY w.id, w.text, w.known
+            GROUP BY w.id, w.text, w.known, w.knownAt
             """)
     List<WordAggregateProjection> summarizeWords(
             @Param("bookId") Long bookId,
@@ -46,12 +49,13 @@ public interface BookWordRepository extends JpaRepository<BookWord, Long> {
             SELECT w.id AS wordId,
                    w.text AS wordText,
                    w.known AS known,
+                   w.knownAt AS knownAt,
                    SUM(bw.frequency) AS totalFrequency,
                    COUNT(bw.id) AS booksCount
             FROM BookWord bw
             JOIN bw.word w
             WHERE w.id IN :wordIds
-            GROUP BY w.id, w.text, w.known
+            GROUP BY w.id, w.text, w.known, w.knownAt
             """)
     List<WordAggregateProjection> summarizeWordsByWordIds(@Param("wordIds") Set<Long> wordIds);
 

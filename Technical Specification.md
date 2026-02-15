@@ -101,6 +101,7 @@ Response fields:
 - `totalFrequency`
 - `booksCount`
 - `known`
+- `knownAt` (timestamp, nullable)
 
 Implementation note:
 
@@ -116,6 +117,11 @@ Body:
 {"known": true}
 ```
 
+Behavior:
+
+- when set to `true`, `knownAt` is set to current timestamp if not already known
+- when set to `false`, `knownAt` is cleared
+
 ### 4.5 Word Details
 
 Endpoint: `GET /words/{id}`
@@ -124,6 +130,7 @@ Response fields:
 
 - `text`
 - `known`
+- `knownAt` (timestamp, nullable)
 - `books[]`:
   - `bookId`
   - `title`

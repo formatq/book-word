@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +47,8 @@ public class WordService {
                 aggregate.getWordText(),
                 Math.toIntExact(aggregate.getTotalFrequency()),
                 Math.toIntExact(aggregate.getBooksCount()),
-                aggregate.isKnown()
+                aggregate.isKnown(),
+                aggregate.getKnownAt()
         );
     }
 
@@ -55,7 +57,15 @@ public class WordService {
         log.info("setKnown started: wordId={}, known={}", wordId, known);
         Optional<Word> result = wordRepository.findById(wordId)
                 .map(w -> {
+                    boolean wasKnown = w.isKnown();
                     w.setKnown(known);
+                    if (known) {
+                        if (!wasKnown || w.getKnownAt() == null) {
+                            w.setKnownAt(Instant.now());
+                        }
+                    } else {
+                        w.setKnownAt(null);
+                    }
                     return wordRepository.save(w);
                 });
         log.info("setKnown ended: wordId={}, found={}", wordId, result.isPresent());
@@ -76,9 +86,9 @@ public class WordService {
                                             .limit(2)
                                             .map(s -> s.getText())
                                             .toList()
-                            ))
+                                    ))
                             .toList();
-                    return new WordDetails(word.getText(), word.isKnown(), books);
+                    return new WordDetails(word.getText(), word.isKnown(), word.getKnownAt(), books);
                 });
         log.info("getWordDetails ended: wordId={}, found={}", wordId, result.isPresent());
         return result;
@@ -185,9 +195,9 @@ public class WordService {
         return lower >= 'a' && lower <= 'z' && "aeiou".indexOf(lower) < 0;
     }
 
-    public record WordListItem(long id, String text, int totalFrequency, int booksCount, boolean known) {}
+    public record WordListItem(long id, String text, int totalFrequency, int booksCount, boolean known, Instant knownAt) {}
 
-    public record WordDetails(String text, boolean known, List<WordDetails.BookOccurrence> books) {
+    public record WordDetails(String text, boolean known, Instant knownAt, List<WordDetails.BookOccurrence> books) {
         public record BookOccurrence(long bookId, String title, int frequency, List<String> exampleSentences) {}
     }
 }

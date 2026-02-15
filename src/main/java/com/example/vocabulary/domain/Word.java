@@ -3,6 +3,8 @@ package com.example.vocabulary.domain;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.Instant;
+
 @Entity
 @Table(name = "word")
 @Getter
@@ -20,4 +22,7 @@ public class Word {
 
     @Column(nullable = false)
     private boolean known = false;
+
+    @Column
+    private Instant knownAt;
 }

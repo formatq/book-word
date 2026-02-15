@@ -39,7 +39,11 @@ public class WordController {
             return ResponseEntity.badRequest().body(Map.of("error", "known field required"));
         }
         ResponseEntity<?> response = wordService.setKnown(id, known)
-                .map(w -> ResponseEntity.ok(Map.of("id", w.getId(), "known", w.isKnown())))
+                .map(w -> ResponseEntity.ok(Map.of(
+                        "id", w.getId(),
+                        "known", w.isKnown(),
+                        "knownAt", w.getKnownAt()
+                )))
                 .orElse(ResponseEntity.notFound().build());
         log.info("setKnown ended: wordId={}, found={}", id, response.getStatusCode().is2xxSuccessful());
         return response;

@@ -42,7 +42,7 @@ Open:
   - `bookId`
   - `includeKnown` (default `false`)
   - `sort=frequency|alphabetical`
-- `PATCH /words/{id}/known` — set known flag (`{"known": true|false}`)
+- `PATCH /words/{id}/known` — set known flag (`{"known": true|false}`), response includes `knownAt`
 - `GET /words/{id}` — word details with per-book examples
 - `GET /words/{id}/similar` — similar word forms (e.g. singular/plural), optional `includeKnown` (default `false`)
 
