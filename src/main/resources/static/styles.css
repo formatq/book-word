@@ -210,6 +210,17 @@ tbody tr {
     color: var(--muted);
 }
 
+.scroll-status {
+    margin: .65rem 0 .35rem;
+    color: var(--muted);
+    font-size: .86rem;
+    min-height: 1.1rem;
+}
+
+#words-sentinel {
+    height: 1px;
+}
+
 @keyframes rise {
     from {
         opacity: 0;

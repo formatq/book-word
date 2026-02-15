@@ -9,6 +9,13 @@ const sortFilter = document.getElementById("sort-filter");
 const includeKnownInput = document.getElementById("include-known");
 const refreshButton = document.getElementById("refresh-button");
 const wordsBody = document.getElementById("words-body");
+const wordsSentinel = document.getElementById("words-sentinel");
+const wordsScrollStatus = document.getElementById("words-scroll-status");
+
+const WORDS_PAGE_SIZE = 50;
+let loadedWords = [];
+let renderedWordsCount = 0;
+let wordsObserver;
 
 boot();
 
@@ -23,6 +30,7 @@ function boot() {
     sortFilter.addEventListener("change", loadWords);
     includeKnownInput.addEventListener("change", loadWords);
 
+    setupWordsObserver();
     loadBooksAndWords();
 }
 
@@ -95,20 +103,32 @@ async function loadWords() {
         if (!response.ok) {
             throw new Error(`Failed to load words (${response.status})`);
         }
-        const words = await response.json();
-        renderWords(words);
+        loadedWords = await response.json();
+        renderedWordsCount = 0;
+        renderNextWordsChunk(true);
     } catch (error) {
+        loadedWords = [];
+        renderedWordsCount = 0;
         wordsBody.innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(error.message || "Failed to load words.")}</td></tr>`;
+        wordsScrollStatus.textContent = "";
     }
 }
 
-function renderWords(words) {
-    if (!words.length) {
+function renderNextWordsChunk(reset = false) {
+    if (reset) {
+        wordsBody.innerHTML = "";
+    }
+
+    if (!loadedWords.length) {
         wordsBody.innerHTML = '<tr><td colspan="5" class="empty">No words for current filters.</td></tr>';
+        wordsScrollStatus.textContent = "";
         return;
     }
 
-    wordsBody.innerHTML = words.map(word => `
+    const nextChunk = loadedWords.slice(renderedWordsCount, renderedWordsCount + WORDS_PAGE_SIZE);
+    renderedWordsCount += nextChunk.length;
+
+    wordsBody.insertAdjacentHTML("beforeend", nextChunk.map(word => `
         <tr>
             <td><strong>${escapeHtml(word.text)}</strong></td>
             <td>${word.totalFrequency}</td>
@@ -120,11 +140,18 @@ function renderWords(words) {
                 </button>
             </td>
         </tr>
-    `).join("");
+    `).join(""));
 
-    wordsBody.querySelectorAll(".js-known-btn").forEach(button => {
+    wordsBody.querySelectorAll(".js-known-btn:not([data-bound='true'])").forEach(button => {
+        button.dataset.bound = "true";
         button.addEventListener("click", () => markKnown(button.dataset.id));
     });
+
+    if (renderedWordsCount >= loadedWords.length) {
+        wordsScrollStatus.textContent = `Showing all ${loadedWords.length} words.`;
+    } else {
+        wordsScrollStatus.textContent = `Showing ${renderedWordsCount} of ${loadedWords.length} words. Scroll down to load more.`;
+    }
 }
 
 async function markKnown(wordId) {
@@ -164,4 +191,23 @@ function escapeHtml(value) {
         .replaceAll(">", "&gt;")
         .replaceAll("\"", "&quot;")
         .replaceAll("'", "&#39;");
+}
+
+function setupWordsObserver() {
+    wordsObserver = new IntersectionObserver(entries => {
+        const entry = entries[0];
+        if (!entry.isIntersecting) {
+            return;
+        }
+        if (renderedWordsCount >= loadedWords.length) {
+            return;
+        }
+        renderNextWordsChunk();
+    }, {
+        root: null,
+        rootMargin: "180px 0px",
+        threshold: 0
+    });
+
+    wordsObserver.observe(wordsSentinel);
 }
