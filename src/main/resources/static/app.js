@@ -16,6 +16,7 @@ const WORDS_PAGE_SIZE = 50;
 let loadedWords = [];
 let renderedWordsCount = 0;
 let wordsObserver;
+const wordDetailsCache = new Map();
 
 boot();
 
@@ -109,7 +110,7 @@ async function loadWords() {
     } catch (error) {
         loadedWords = [];
         renderedWordsCount = 0;
-        wordsBody.innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(error.message || "Failed to load words.")}</td></tr>`;
+        wordsBody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(error.message || "Failed to load words.")}</td></tr>`;
         wordsScrollStatus.textContent = "";
     }
 }
@@ -120,7 +121,7 @@ function renderNextWordsChunk(reset = false) {
     }
 
     if (!loadedWords.length) {
-        wordsBody.innerHTML = '<tr><td colspan="5" class="empty">No words for current filters.</td></tr>';
+        wordsBody.innerHTML = '<tr><td colspan="6" class="empty">No words for current filters.</td></tr>';
         wordsScrollStatus.textContent = "";
         return;
     }
@@ -135,8 +136,15 @@ function renderNextWordsChunk(reset = false) {
             <td>${word.booksCount}</td>
             <td><span class="badge ${word.known ? "known" : ""}">${word.known ? "Known" : "New"}</span></td>
             <td>
-                <button type="button" class="secondary js-known-btn" data-id="${word.id}" ${word.known ? "disabled" : ""}>
-                    ${word.known ? "Already known" : "Mark as known"}
+                <div class="row-actions">
+                    <button type="button" class="secondary js-known-btn" data-id="${word.id}" ${word.known ? "disabled" : ""}>
+                        ${word.known ? "Already known" : "Mark as known"}
+                    </button>
+                </div>
+            </td>
+            <td>
+                <button type="button" class="secondary js-examples-btn" data-id="${word.id}">
+                    Examples
                 </button>
             </td>
         </tr>
@@ -145,6 +153,10 @@ function renderNextWordsChunk(reset = false) {
     wordsBody.querySelectorAll(".js-known-btn:not([data-bound='true'])").forEach(button => {
         button.dataset.bound = "true";
         button.addEventListener("click", () => markKnown(button.dataset.id, button));
+    });
+    wordsBody.querySelectorAll(".js-examples-btn:not([data-bound='true'])").forEach(button => {
+        button.dataset.bound = "true";
+        button.addEventListener("click", () => toggleExamples(button.dataset.id, button));
     });
 
     if (renderedWordsCount >= loadedWords.length) {
@@ -208,13 +220,14 @@ function applyKnownLocally(wordId, button) {
     }
 
     if (!includeKnownInput.checked) {
+        removeDetailsRowIfPresent(row);
         row.remove();
         loadedWords = loadedWords.filter(item => item.id !== id);
         renderedWordsCount = Math.max(0, renderedWordsCount - 1);
         refillViewportIfNeeded();
         updateScrollStatusText();
         if (renderedWordsCount === 0 && loadedWords.length === 0) {
-            wordsBody.innerHTML = '<tr><td colspan="5" class="empty">No words for current filters.</td></tr>';
+            wordsBody.innerHTML = '<tr><td colspan="6" class="empty">No words for current filters.</td></tr>';
             wordsScrollStatus.textContent = "";
         }
         return;
@@ -248,6 +261,81 @@ function updateScrollStatusText() {
         wordsScrollStatus.textContent = `Showing all ${loadedWords.length} words.`;
     } else {
         wordsScrollStatus.textContent = `Showing ${renderedWordsCount} of ${loadedWords.length} words. Scroll down to load more.`;
+    }
+}
+
+async function toggleExamples(wordId, button) {
+    const row = button.closest("tr");
+    if (!row) {
+        return;
+    }
+
+    const existingDetailsRow = getDetailsRowForWord(wordId);
+    if (existingDetailsRow) {
+        existingDetailsRow.remove();
+        button.textContent = "Examples";
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Loading...";
+
+    const detailsRow = document.createElement("tr");
+    detailsRow.className = "details-row";
+    detailsRow.dataset.wordDetailsFor = String(wordId);
+    detailsRow.innerHTML = `<td colspan="6"><div class="details-box">Loading examples...</div></td>`;
+    row.insertAdjacentElement("afterend", detailsRow);
+
+    try {
+        const details = await loadWordDetails(wordId);
+        detailsRow.querySelector(".details-box").innerHTML = buildExamplesHtml(details);
+        button.textContent = "Hide examples";
+    } catch (error) {
+        detailsRow.querySelector(".details-box").innerHTML = `<span class="empty">${escapeHtml(error.message || "Failed to load examples.")}</span>`;
+        button.textContent = "Examples";
+        setUploadStatus(error.message || "Failed to load examples.", true);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function loadWordDetails(wordId) {
+    const id = String(wordId);
+    if (wordDetailsCache.has(id)) {
+        return wordDetailsCache.get(id);
+    }
+    const response = await fetch(`/words/${id}`);
+    if (!response.ok) {
+        throw new Error(`Failed to load examples (${response.status})`);
+    }
+    const details = await response.json();
+    wordDetailsCache.set(id, details);
+    return details;
+}
+
+function buildExamplesHtml(details) {
+    if (!details.books?.length) {
+        return "No example sentences found.";
+    }
+    return details.books.map(book => `
+        <div class="details-book">
+            <span class="details-book-title">${escapeHtml(book.title)}</span>
+            <span class="details-meta">frequency: ${book.frequency}</span>
+            ${book.exampleSentences?.length
+            ? `<ol class="details-sentences">${book.exampleSentences.map(sentence => `<li>${escapeHtml(sentence)}</li>`).join("")}</ol>`
+            : `<div class="details-meta">No example sentences.</div>`}
+        </div>
+    `).join("");
+}
+
+function getDetailsRowForWord(wordId) {
+    return wordsBody.querySelector(`tr.details-row[data-word-details-for="${wordId}"]`);
+}
+
+function removeDetailsRowIfPresent(row) {
+    const next = row.nextElementSibling;
+    if (next && next.classList.contains("details-row")) {
+        next.remove();
     }
 }
 

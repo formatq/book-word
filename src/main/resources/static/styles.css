@@ -168,7 +168,7 @@ select {
 table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 640px;
+    min-width: 760px;
 }
 
 th, td {
@@ -208,6 +208,45 @@ tbody tr {
 .empty {
     text-align: center;
     color: var(--muted);
+}
+
+.row-actions {
+    display: inline-flex;
+    gap: .45rem;
+    flex-wrap: wrap;
+}
+
+.details-row td {
+    background: #fcf6ea;
+    border-bottom: 1px solid #e8ddc7;
+}
+
+.details-box {
+    padding: .7rem .2rem .2rem;
+    color: #4b4437;
+}
+
+.details-book {
+    margin-bottom: .6rem;
+}
+
+.details-book-title {
+    font-weight: 700;
+}
+
+.details-meta {
+    color: var(--muted);
+    font-size: .86rem;
+    margin-left: .4rem;
+}
+
+.details-sentences {
+    margin: .3rem 0 0 1rem;
+    padding: 0;
+}
+
+.details-sentences li {
+    margin-bottom: .25rem;
 }
 
 .scroll-status {
