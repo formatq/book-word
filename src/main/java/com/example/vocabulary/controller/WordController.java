@@ -54,4 +54,16 @@ public class WordController {
         log.info("getWordDetails ended: wordId={}, found={}", id, response.getStatusCode().is2xxSuccessful());
         return response;
     }
+
+    @GetMapping("/{id}/similar")
+    public ResponseEntity<List<WordListItem>> getSimilarWords(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean includeKnown) {
+        log.info("getSimilarWords started: wordId={}, includeKnown={}", id, includeKnown);
+        ResponseEntity<List<WordListItem>> response = wordService.findSimilarWords(id, includeKnown)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+        log.info("getSimilarWords ended: wordId={}, found={}", id, response.getStatusCode().is2xxSuccessful());
+        return response;
+    }
 }

@@ -171,16 +171,22 @@ function renderNextWordsChunk(reset = false) {
 async function markKnown(wordId, button) {
     try {
         button.disabled = true;
-        const response = await fetch(`/words/${wordId}/known`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ known: true })
-        });
-        if (!response.ok) {
-            const payload = await readJsonSafely(response);
-            throw new Error(payload?.error || `Failed to update word (${response.status})`);
+        const sourceRow = button.closest("tr");
+        const sourceWordText = sourceRow?.querySelector("td strong")?.textContent?.trim() || "";
+        const marked = await patchWordKnown(wordId, true);
+        if (!marked) {
+            throw new Error("Failed to update word.");
         }
-        applyKnownLocally(wordId, button);
+
+        const similarWords = await fetchSimilarWords(wordId);
+        const hasSimilarWords = similarWords.length > 0;
+        applyKnownLocally(wordId, button, { preserveKnownRow: hasSimilarWords });
+
+        if (hasSimilarWords && sourceRow?.isConnected) {
+            renderSimilarWordsPanel(wordId, sourceWordText, similarWords, sourceRow);
+        } else {
+            removeSimilarPanelBySourceId(wordId);
+        }
     } catch (error) {
         button.disabled = false;
         setUploadStatus(error.message || "Failed to update word.", true);
@@ -209,20 +215,26 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
-function applyKnownLocally(wordId, button) {
+function applyKnownLocally(wordId, button = null, options = {}) {
+    const preserveKnownRow = options.preserveKnownRow === true;
     const id = Number(wordId);
     const word = loadedWords.find(item => item.id === id);
-    if (word) {
+    const wasKnown = word?.known === true;
+    if (word && !wasKnown) {
         word.known = true;
     }
 
-    const row = button.closest("tr");
+    const row = button?.closest("tr") || wordsBody.querySelector(`tr[data-word-id="${id}"]`);
     if (!row) {
+        if (!wasKnown && word) {
+            bumpLearnedFooterCount();
+        }
         return;
     }
 
-    if (!includeKnownInput.checked) {
+    if (!includeKnownInput.checked && !preserveKnownRow) {
         removeDetailsRowIfPresent(row);
+        removeSimilarPanelBySourceId(id);
         row.remove();
         loadedWords = loadedWords.filter(item => item.id !== id);
         renderedWordsCount = Math.max(0, renderedWordsCount - 1);
@@ -232,7 +244,9 @@ function applyKnownLocally(wordId, button) {
             wordsBody.innerHTML = '<tr><td colspan="6" class="empty">No words for current filters.</td></tr>';
             wordsScrollStatus.textContent = "";
         }
-        bumpLearnedFooterCount();
+        if (!wasKnown && word) {
+            bumpLearnedFooterCount();
+        }
         return;
     }
 
@@ -241,9 +255,23 @@ function applyKnownLocally(wordId, button) {
         badge.classList.add("known");
         badge.textContent = "Known";
     }
-    button.textContent = "Already known";
-    button.disabled = true;
-    bumpLearnedFooterCount();
+    const knownButton = row.querySelector(".js-known-btn");
+    if (knownButton) {
+        knownButton.textContent = "Already known";
+        knownButton.disabled = true;
+    }
+    if (button) {
+        button.textContent = "Already known";
+        button.disabled = true;
+    }
+    if (!includeKnownInput.checked && preserveKnownRow) {
+        row.classList.add("known-pending-row");
+    } else {
+        row.classList.remove("known-pending-row");
+    }
+    if (!wasKnown && word) {
+        bumpLearnedFooterCount();
+    }
 }
 
 function refillViewportIfNeeded() {
@@ -337,9 +365,13 @@ function getDetailsRowForWord(wordId) {
 }
 
 function removeDetailsRowIfPresent(row) {
-    const next = row.nextElementSibling;
-    if (next && next.classList.contains("details-row")) {
-        next.remove();
+    const wordId = row?.dataset?.wordId;
+    if (!wordId) {
+        return;
+    }
+    const detailsRow = getDetailsRowForWord(wordId);
+    if (detailsRow) {
+        detailsRow.remove();
     }
 }
 
@@ -388,5 +420,134 @@ function bumpLearnedFooterCount() {
         statsLearned.textContent = String(current + 1);
     } else {
         updateFooterStats();
+    }
+}
+
+async function patchWordKnown(wordId, known) {
+    const response = await fetch(`/words/${wordId}/known`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({known})
+    });
+    if (!response.ok) {
+        const payload = await readJsonSafely(response);
+        throw new Error(payload?.error || `Failed to update word (${response.status})`);
+    }
+    return true;
+}
+
+async function fetchSimilarWords(sourceWordId) {
+    const response = await fetch(`/words/${sourceWordId}/similar`);
+    if (!response.ok) {
+        return [];
+    }
+    const payload = await response.json();
+    return Array.isArray(payload) ? payload : [];
+}
+
+function renderSimilarWordsPanel(sourceWordId, sourceWordText, similarWords, sourceRow) {
+    removeSimilarPanelBySourceId(sourceWordId);
+
+    const panelRow = document.createElement("tr");
+    panelRow.className = "similar-row";
+    panelRow.dataset.similarSourceId = String(sourceWordId);
+    panelRow.innerHTML = `
+        <td colspan="6">
+            <div class="similar-box">
+                <div class="similar-header">
+                    <strong>Similar words for "${escapeHtml(sourceWordText)}"</strong>
+                    <div class="row-actions">
+                        <button type="button" class="secondary js-mark-all-similar" data-source-id="${sourceWordId}">Mark all as known</button>
+                        <button type="button" class="secondary js-close-similar" data-source-id="${sourceWordId}">Hide</button>
+                    </div>
+                </div>
+                <div class="similar-help">Mark only the words you truly know.</div>
+                <div class="similar-list">
+                    ${similarWords.map(item => `
+                        <div class="similar-item" data-word-id="${item.id}">
+                            <span class="similar-word">${escapeHtml(item.text)}</span>
+                            <span class="details-meta">frequency: ${item.totalFrequency}</span>
+                            <button type="button" class="secondary js-mark-similar" data-source-id="${sourceWordId}" data-id="${item.id}" ${item.known ? "disabled" : ""}>
+                                ${item.known ? "Already known" : "Mark as known"}
+                            </button>
+                        </div>
+                    `).join("")}
+                </div>
+            </div>
+        </td>
+    `;
+
+    sourceRow.insertAdjacentElement("afterend", panelRow);
+    bindSimilarPanelActions(panelRow);
+}
+
+function bindSimilarPanelActions(panelRow) {
+    panelRow.querySelector(".js-close-similar")?.addEventListener("click", (event) => {
+        const sourceId = Number(event.currentTarget.dataset.sourceId);
+        panelRow.remove();
+        finalizeKnownSourceRow(sourceId);
+    });
+
+    panelRow.querySelector(".js-mark-all-similar")?.addEventListener("click", async (event) => {
+        const markAllButton = event.currentTarget;
+        const similarButtons = Array.from(panelRow.querySelectorAll(".js-mark-similar:not(:disabled)"));
+        if (!similarButtons.length) {
+            return;
+        }
+        markAllButton.disabled = true;
+        for (const button of similarButtons) {
+            await markSimilarWordFromPanel(button, false);
+        }
+        await updateFooterStats();
+    });
+
+    panelRow.querySelectorAll(".js-mark-similar").forEach(button => {
+        button.addEventListener("click", async () => markSimilarWordFromPanel(button, true));
+    });
+}
+
+async function markSimilarWordFromPanel(button, refreshStats) {
+    const similarWordId = Number(button.dataset.id);
+    button.disabled = true;
+    try {
+        const marked = await patchWordKnown(similarWordId, true);
+        if (marked) {
+            applyKnownLocally(similarWordId);
+            button.textContent = "Already known";
+            button.disabled = true;
+            if (refreshStats) {
+                await updateFooterStats();
+            }
+        }
+    } catch (error) {
+        button.disabled = false;
+        setUploadStatus(error.message || "Failed to update similar word.", true);
+    }
+}
+
+function removeSimilarPanelBySourceId(sourceWordId) {
+    const row = wordsBody.querySelector(`tr.similar-row[data-similar-source-id="${sourceWordId}"]`);
+    if (row) {
+        row.remove();
+    }
+}
+
+function finalizeKnownSourceRow(sourceWordId) {
+    if (includeKnownInput.checked) {
+        return;
+    }
+    const sourceRow = wordsBody.querySelector(`tr[data-word-id="${sourceWordId}"]`);
+    if (!sourceRow) {
+        return;
+    }
+    removeDetailsRowIfPresent(sourceRow);
+    sourceRow.remove();
+    loadedWords = loadedWords.filter(item => item.id !== Number(sourceWordId));
+    renderedWordsCount = Math.max(0, renderedWordsCount - 1);
+    refillViewportIfNeeded();
+    updateScrollStatusText();
+    if (renderedWordsCount === 0 && loadedWords.length === 0) {
+        wordsBody.innerHTML = '<tr><td colspan="6" class="empty">No words for current filters.</td></tr>';
+        wordsScrollStatus.textContent = "";
     }
 }

@@ -11,8 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -79,6 +82,107 @@ public class WordService {
                 });
         log.info("getWordDetails ended: wordId={}, found={}", wordId, result.isPresent());
         return result;
+    }
+
+    public Optional<List<WordListItem>> findSimilarWords(Long wordId, boolean includeKnown) {
+        log.info("findSimilarWords started: wordId={}, includeKnown={}", wordId, includeKnown);
+        Optional<List<WordListItem>> result = wordRepository.findById(wordId)
+                .map(sourceWord -> {
+                    Set<String> candidates = similarWordCandidates(sourceWord.getText());
+                    List<Word> matchedWords = wordRepository.findAllByTextLowerIn(candidates).stream()
+                            .filter(candidate -> !candidate.getId().equals(sourceWord.getId()))
+                            .filter(candidate -> includeKnown || !candidate.isKnown())
+                            .toList();
+                    if (matchedWords.isEmpty()) {
+                        return List.<WordListItem>of();
+                    }
+
+                    Set<Long> similarWordIds = matchedWords.stream().map(Word::getId).collect(java.util.stream.Collectors.toSet());
+                    List<WordListItem> items = bookWordRepository.summarizeWordsByWordIds(similarWordIds).stream()
+                            .sorted(Comparator.comparingLong(WordAggregateProjection::getTotalFrequency).reversed()
+                                    .thenComparing(WordAggregateProjection::getWordText))
+                            .map(this::toListItem)
+                            .toList();
+                    return items;
+                });
+        log.info("findSimilarWords ended: wordId={}, foundSourceWord={}, similarCount={}",
+                wordId, result.isPresent(), result.map(List::size).orElse(0));
+        return result;
+    }
+
+    private static Set<String> similarWordCandidates(String originalWord) {
+        String lower = originalWord.toLowerCase(Locale.ROOT);
+        String singular = singularize(lower);
+        Set<String> variants = new HashSet<>();
+        variants.add(lower);
+        variants.add(singular);
+        variants.add(pluralize(singular));
+        variants.add(singular + "s");
+        variants.add(singular + "es");
+        if (singular.endsWith("y") && singular.length() > 1) {
+            variants.add(singular.substring(0, singular.length() - 1) + "ies");
+        }
+        variants.addAll(tenseAndDerivationVariants(lower));
+        variants.addAll(tenseAndDerivationVariants(singular));
+        return variants;
+    }
+
+    private static Set<String> tenseAndDerivationVariants(String word) {
+        Set<String> variants = new HashSet<>();
+        if (word.length() < 3) {
+            return variants;
+        }
+
+        String stem = word;
+        if (stem.endsWith("ing") && stem.length() > 5) {
+            stem = stem.substring(0, stem.length() - 3);
+            variants.add(stem);
+            variants.add(stem + "e");
+        } else if (stem.endsWith("ed") && stem.length() > 4) {
+            stem = stem.substring(0, stem.length() - 2);
+            variants.add(stem);
+            if (!stem.endsWith("e")) {
+                variants.add(stem + "e");
+            }
+        }
+
+        variants.add(stem + "ing");
+        variants.add(stem + "ed");
+        if (stem.endsWith("e") && stem.length() > 3) {
+            String noE = stem.substring(0, stem.length() - 1);
+            variants.add(noE + "ing");
+            variants.add(noE + "ed");
+        }
+        return variants;
+    }
+
+    private static String singularize(String word) {
+        if (word.endsWith("ies") && word.length() > 4) {
+            return word.substring(0, word.length() - 3) + "y";
+        }
+        if (word.length() > 4 && word.matches(".*(ses|xes|zes|ches|shes|oes)$")) {
+            return word.substring(0, word.length() - 2);
+        }
+        if (word.endsWith("s") && word.length() > 3 && !word.endsWith("ss")) {
+            return word.substring(0, word.length() - 1);
+        }
+        return word;
+    }
+
+    private static String pluralize(String singular) {
+        if (singular.endsWith("y") && singular.length() > 1 && isConsonant(singular.charAt(singular.length() - 2))) {
+            return singular.substring(0, singular.length() - 1) + "ies";
+        }
+        if (singular.endsWith("s") || singular.endsWith("x") || singular.endsWith("z")
+                || singular.endsWith("ch") || singular.endsWith("sh") || singular.endsWith("o")) {
+            return singular + "es";
+        }
+        return singular + "s";
+    }
+
+    private static boolean isConsonant(char c) {
+        char lower = Character.toLowerCase(c);
+        return lower >= 'a' && lower <= 'z' && "aeiou".indexOf(lower) < 0;
     }
 
     public record WordListItem(long id, String text, int totalFrequency, int booksCount, boolean known) {}

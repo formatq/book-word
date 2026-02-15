@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface BookWordRepository extends JpaRepository<BookWord, Long> {
 
@@ -40,6 +41,19 @@ public interface BookWordRepository extends JpaRepository<BookWord, Long> {
             @Param("bookId") Long bookId,
             @Param("includeKnown") boolean includeKnown
     );
+
+    @Query("""
+            SELECT w.id AS wordId,
+                   w.text AS wordText,
+                   w.known AS known,
+                   SUM(bw.frequency) AS totalFrequency,
+                   COUNT(bw.id) AS booksCount
+            FROM BookWord bw
+            JOIN bw.word w
+            WHERE w.id IN :wordIds
+            GROUP BY w.id, w.text, w.known
+            """)
+    List<WordAggregateProjection> summarizeWordsByWordIds(@Param("wordIds") Set<Long> wordIds);
 
     @Query("SELECT DISTINCT bw FROM BookWord bw JOIN FETCH bw.book JOIN FETCH bw.word LEFT JOIN FETCH bw.sentences WHERE bw.word.id = :wordId")
     List<BookWord> findByWordIdWithBookAndSentences(@Param("wordId") Long wordId);

@@ -34,6 +34,9 @@ All notable changes to this project are documented here.
 - Added client-side infinite scroll rendering for words list.
 - Added inline `Mark as known` update without full list reload.
 - Added expandable per-word examples block (`GET /words/{id}`).
+- Added similar-forms suggestion flow after marking known:
+  - new API `GET /words/{id}/similar`
+  - expandable row in UI with per-word actions for suggested forms
 - Added fixed footer with live counters:
   - books
   - words

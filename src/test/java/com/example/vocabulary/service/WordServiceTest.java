@@ -1,5 +1,6 @@
 package com.example.vocabulary.service;
 
+import com.example.vocabulary.domain.Word;
 import com.example.vocabulary.repository.BookWordRepository;
 import com.example.vocabulary.repository.WordRepository;
 import org.junit.jupiter.api.Test;
@@ -9,8 +10,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -59,6 +63,67 @@ class WordServiceTest {
         verifyNoInteractions(wordRepository);
     }
 
+    @Test
+    void findSimilarWords_returnsPluralOrSingularVariants() {
+        when(wordRepository.findById(1L)).thenReturn(Optional.of(word(1L, "book", false)));
+        when(wordRepository.findAllByTextLowerIn(argThat(set ->
+                set != null && set.contains("book") && set.contains("books")
+        )))
+                .thenReturn(List.of(
+                        word(1L, "book", false),
+                        word(2L, "books", false)
+                ));
+        when(bookWordRepository.summarizeWordsByWordIds(Set.of(2L)))
+                .thenReturn(List.of(aggregate(2L, "books", false, 11, 1)));
+
+        Optional<List<WordService.WordListItem>> result = wordService.findSimilarWords(1L, false);
+
+        assertThat(result).isPresent();
+        assertThat(result.get()).extracting(WordService.WordListItem::text).containsExactly("books");
+        assertThat(result.get()).extracting(WordService.WordListItem::totalFrequency).containsExactly(11);
+    }
+
+    @Test
+    void findSimilarWords_excludesKnownByDefault() {
+        when(wordRepository.findById(1L)).thenReturn(Optional.of(word(1L, "book", false)));
+        when(wordRepository.findAllByTextLowerIn(argThat(set ->
+                set != null && set.contains("book") && set.contains("books")
+        )))
+                .thenReturn(List.of(
+                        word(1L, "book", false),
+                        word(2L, "books", true)
+                ));
+
+        Optional<List<WordService.WordListItem>> result = wordService.findSimilarWords(1L, false);
+
+        assertThat(result).isPresent();
+        assertThat(result.get()).isEmpty();
+    }
+
+    @Test
+    void findSimilarWords_matchesIngAndEdForms() {
+        when(wordRepository.findById(5L)).thenReturn(Optional.of(word(5L, "develop", false)));
+        when(wordRepository.findAllByTextLowerIn(argThat(set ->
+                set != null && set.contains("developing") && set.contains("developed") && !set.contains("development")
+        )))
+                .thenReturn(List.of(
+                        word(5L, "develop", false),
+                        word(6L, "developing", false),
+                        word(7L, "developed", false)
+                ));
+        when(bookWordRepository.summarizeWordsByWordIds(Set.of(6L, 7L)))
+                .thenReturn(List.of(
+                        aggregate(6L, "developing", false, 11, 1),
+                        aggregate(7L, "developed", false, 9, 1)
+                ));
+
+        Optional<List<WordService.WordListItem>> result = wordService.findSimilarWords(5L, false);
+
+        assertThat(result).isPresent();
+        assertThat(result.get()).extracting(WordService.WordListItem::text)
+                .containsExactly("developing", "developed");
+    }
+
     private static BookWordRepository.WordAggregateProjection aggregate(
             Long id,
             String text,
@@ -92,5 +157,13 @@ class WordServiceTest {
                 return booksCount;
             }
         };
+    }
+
+    private static Word word(Long id, String text, boolean known) {
+        Word word = new Word();
+        word.setId(id);
+        word.setText(text);
+        word.setKnown(known);
+        return word;
     }
 }

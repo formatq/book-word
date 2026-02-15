@@ -44,6 +44,7 @@ Open:
   - `sort=frequency|alphabetical`
 - `PATCH /words/{id}/known` — set known flag (`{"known": true|false}`)
 - `GET /words/{id}` — word details with per-book examples
+- `GET /words/{id}/similar` — similar word forms (e.g. singular/plural), optional `includeKnown` (default `false`)
 
 ## Requirements
 

@@ -130,6 +130,20 @@ Response fields:
   - `frequency`
   - `exampleSentences` (up to 2)
 
+### 4.6 Similar Word Forms
+
+Endpoint: `GET /words/{id}/similar`
+
+Query params:
+
+- `includeKnown` (default `false`)
+
+Behavior:
+
+- returns likely related forms (primarily singular/plural variants, e.g. `book` / `books`)
+- intended for UX suggestions after marking a word as known
+- UI shows these suggestions in an expandable row and allows user to mark each suggested word individually
+
 ## 5. Web UI Requirements
 
 UI is served from `/` and must support:
