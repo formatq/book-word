@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Vocabulary Analyzer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main class="page">
+    <section class="hero">
+        <p class="kicker">Local EPUB Vocabulary Tool</p>
+        <h1>Upload a book and learn only the words you do not know.</h1>
+        <p class="subtitle">
+            Import an EPUB, review top words by frequency, and mark familiar words so they disappear from your active study list.
+        </p>
+    </section>
+
+    <section class="panel upload-panel">
+        <h2>Import EPUB</h2>
+        <form id="upload-form" class="upload-form">
+            <label class="file-input">
+                <input id="epub-file" type="file" accept=".epub" required>
+                <span id="file-label">Choose .epub file</span>
+            </label>
+            <button id="upload-button" type="submit">Upload</button>
+        </form>
+        <p id="upload-status" class="status"></p>
+    </section>
+
+    <section class="panel words-panel">
+        <div class="toolbar">
+            <div class="toolbar-group">
+                <label for="book-filter">Book</label>
+                <select id="book-filter">
+                    <option value="">All books</option>
+                </select>
+            </div>
+            <div class="toolbar-group">
+                <label for="sort-filter">Sort</label>
+                <select id="sort-filter">
+                    <option value="frequency">By frequency</option>
+                    <option value="alphabetical">Alphabetical</option>
+                </select>
+            </div>
+            <label class="toggle">
+                <input id="include-known" type="checkbox">
+                <span>Show known words</span>
+            </label>
+            <button id="refresh-button" type="button" class="secondary">Refresh</button>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>Word</th>
+                    <th>Total Frequency</th>
+                    <th>Books</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+                </thead>
+                <tbody id="words-body">
+                <tr>
+                    <td colspan="5" class="empty">No words yet. Upload a book to start.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+<script src="/app.js" defer></script>
+</body>
+</html>

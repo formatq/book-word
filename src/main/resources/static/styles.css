@@ -1,0 +1,243 @@
+:root {
+    --bg: #f5f4ef;
+    --ink: #1f1c16;
+    --muted: #5d574a;
+    --panel: #fffdf8;
+    --line: #ddd4c3;
+    --accent: #b6462a;
+    --accent-soft: #f3e1cc;
+    --ok: #316647;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Manrope", "Avenir Next", sans-serif;
+    color: var(--ink);
+    background:
+        radial-gradient(circle at 8% 10%, #fce9cc 0, transparent 35%),
+        radial-gradient(circle at 85% 2%, #f0dccf 0, transparent 32%),
+        linear-gradient(160deg, #f5f4ef 0%, #eee8dc 100%);
+    min-height: 100vh;
+}
+
+.page {
+    width: min(1120px, 92vw);
+    margin: 2rem auto 3rem;
+    display: grid;
+    gap: 1.2rem;
+}
+
+.hero {
+    padding: 1.5rem 1.7rem 1rem;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: linear-gradient(120deg, rgba(255, 248, 236, 0.85), rgba(245, 235, 219, 0.92));
+    animation: rise .5s ease-out;
+}
+
+.kicker {
+    margin: 0 0 .55rem;
+    color: var(--muted);
+    font-size: .76rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+h1, h2 {
+    font-family: "Fraunces", "Iowan Old Style", serif;
+    margin: 0;
+}
+
+h1 {
+    font-size: clamp(1.8rem, 4vw, 2.7rem);
+    line-height: 1.12;
+    max-width: 18ch;
+}
+
+h2 {
+    font-size: 1.35rem;
+}
+
+.subtitle {
+    margin: .9rem 0 0;
+    color: var(--muted);
+    max-width: 72ch;
+}
+
+.panel {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--panel);
+    padding: 1.1rem;
+    animation: rise .65s ease-out;
+}
+
+.upload-form {
+    margin-top: .9rem;
+    display: flex;
+    gap: .8rem;
+    flex-wrap: wrap;
+}
+
+.file-input {
+    display: inline-flex;
+    align-items: center;
+    border: 1px dashed #ad9d85;
+    border-radius: 12px;
+    padding: .6rem .8rem;
+    cursor: pointer;
+    background: #fff8ee;
+}
+
+.file-input input {
+    display: none;
+}
+
+button {
+    border: none;
+    border-radius: 12px;
+    padding: .65rem 1rem;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+button.secondary {
+    background: #e9e0cf;
+    color: #3c3528;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: .6;
+}
+
+.status {
+    min-height: 1.2rem;
+    margin: .8rem 0 0;
+    color: var(--muted);
+}
+
+.toolbar {
+    display: flex;
+    align-items: end;
+    gap: .8rem;
+    flex-wrap: wrap;
+    margin-bottom: .9rem;
+}
+
+.toolbar-group {
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+}
+
+label {
+    font-size: .86rem;
+    color: var(--muted);
+}
+
+select {
+    min-width: 170px;
+    padding: .45rem .55rem;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #fff;
+    font: inherit;
+}
+
+.toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    margin-right: .2rem;
+    user-select: none;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 640px;
+}
+
+th, td {
+    padding: .7rem .75rem;
+    border-bottom: 1px solid #efe6d5;
+    text-align: left;
+}
+
+th {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    background: #faf4e8;
+}
+
+tbody tr {
+    animation: rise .25s ease-out;
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: .2rem .55rem;
+    font-size: .76rem;
+    font-weight: 700;
+    background: #f0ecdf;
+    color: #615a4e;
+}
+
+.badge.known {
+    background: #d7f0de;
+    color: var(--ok);
+}
+
+.empty {
+    text-align: center;
+    color: var(--muted);
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 760px) {
+    .page {
+        width: min(1120px, 95vw);
+        margin-top: 1rem;
+    }
+
+    .panel, .hero {
+        border-radius: 14px;
+        padding: .95rem;
+    }
+
+    .upload-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .toolbar {
+        align-items: stretch;
+    }
+}

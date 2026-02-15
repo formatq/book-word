@@ -1,0 +1,167 @@
+const uploadForm = document.getElementById("upload-form");
+const fileInput = document.getElementById("epub-file");
+const fileLabel = document.getElementById("file-label");
+const uploadStatus = document.getElementById("upload-status");
+const uploadButton = document.getElementById("upload-button");
+
+const bookFilter = document.getElementById("book-filter");
+const sortFilter = document.getElementById("sort-filter");
+const includeKnownInput = document.getElementById("include-known");
+const refreshButton = document.getElementById("refresh-button");
+const wordsBody = document.getElementById("words-body");
+
+boot();
+
+function boot() {
+    fileInput.addEventListener("change", () => {
+        fileLabel.textContent = fileInput.files?.[0]?.name || "Choose .epub file";
+    });
+
+    uploadForm.addEventListener("submit", onUploadSubmit);
+    refreshButton.addEventListener("click", loadWords);
+    bookFilter.addEventListener("change", loadWords);
+    sortFilter.addEventListener("change", loadWords);
+    includeKnownInput.addEventListener("change", loadWords);
+
+    loadBooksAndWords();
+}
+
+async function loadBooksAndWords() {
+    await loadBooks();
+    await loadWords();
+}
+
+async function onUploadSubmit(event) {
+    event.preventDefault();
+    const file = fileInput.files?.[0];
+    if (!file) {
+        setUploadStatus("Please choose an EPUB file.", true);
+        return;
+    }
+
+    setUploadStatus("Uploading and processing book...");
+    uploadButton.disabled = true;
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        const response = await fetch("/books", {
+            method: "POST",
+            body: formData
+        });
+        const payload = await readJsonSafely(response);
+
+        if (!response.ok) {
+            const error = payload?.error || `Upload failed (${response.status})`;
+            throw new Error(error);
+        }
+
+        setUploadStatus(`Imported "${payload.title}" successfully.`);
+        uploadForm.reset();
+        fileLabel.textContent = "Choose .epub file";
+        await loadBooksAndWords();
+    } catch (error) {
+        setUploadStatus(error.message || "Upload failed.", true);
+    } finally {
+        uploadButton.disabled = false;
+    }
+}
+
+async function loadBooks() {
+    const response = await fetch("/books");
+    const books = await response.json();
+
+    const current = bookFilter.value;
+    const options = ['<option value="">All books</option>']
+        .concat(books.map(book => `<option value="${book.id}">${escapeHtml(book.title)}</option>`));
+    bookFilter.innerHTML = options.join("");
+
+    if (current && books.some(b => String(b.id) === current)) {
+        bookFilter.value = current;
+    }
+}
+
+async function loadWords() {
+    try {
+        const params = new URLSearchParams();
+        if (bookFilter.value) {
+            params.set("bookId", bookFilter.value);
+        }
+        params.set("includeKnown", String(includeKnownInput.checked));
+        params.set("sort", sortFilter.value);
+
+        const response = await fetch(`/words?${params.toString()}`);
+        if (!response.ok) {
+            throw new Error(`Failed to load words (${response.status})`);
+        }
+        const words = await response.json();
+        renderWords(words);
+    } catch (error) {
+        wordsBody.innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(error.message || "Failed to load words.")}</td></tr>`;
+    }
+}
+
+function renderWords(words) {
+    if (!words.length) {
+        wordsBody.innerHTML = '<tr><td colspan="5" class="empty">No words for current filters.</td></tr>';
+        return;
+    }
+
+    wordsBody.innerHTML = words.map(word => `
+        <tr>
+            <td><strong>${escapeHtml(word.text)}</strong></td>
+            <td>${word.totalFrequency}</td>
+            <td>${word.booksCount}</td>
+            <td><span class="badge ${word.known ? "known" : ""}">${word.known ? "Known" : "New"}</span></td>
+            <td>
+                <button type="button" class="secondary js-known-btn" data-id="${word.id}" ${word.known ? "disabled" : ""}>
+                    ${word.known ? "Already known" : "Mark as known"}
+                </button>
+            </td>
+        </tr>
+    `).join("");
+
+    wordsBody.querySelectorAll(".js-known-btn").forEach(button => {
+        button.addEventListener("click", () => markKnown(button.dataset.id));
+    });
+}
+
+async function markKnown(wordId) {
+    try {
+        const response = await fetch(`/words/${wordId}/known`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ known: true })
+        });
+        if (!response.ok) {
+            const payload = await readJsonSafely(response);
+            throw new Error(payload?.error || `Failed to update word (${response.status})`);
+        }
+        await loadWords();
+    } catch (error) {
+        setUploadStatus(error.message || "Failed to update word.", true);
+    }
+}
+
+async function readJsonSafely(response) {
+    try {
+        return await response.json();
+    } catch (_) {
+        return null;
+    }
+}
+
+function setUploadStatus(text, isError = false) {
+    uploadStatus.textContent = text;
+    uploadStatus.style.color = isError ? "#8f2f18" : "";
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("\"", "&quot;")
+        .replaceAll("'", "&#39;");
+}
