@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Slf4j
@@ -39,11 +40,13 @@ public class WordController {
             return ResponseEntity.badRequest().body(Map.of("error", "known field required"));
         }
         ResponseEntity<?> response = wordService.setKnown(id, known)
-                .map(w -> ResponseEntity.ok(Map.of(
-                        "id", w.getId(),
-                        "known", w.isKnown(),
-                        "knownAt", w.getKnownAt()
-                )))
+                .map(w -> {
+                    Map<String, Object> responseBody = new LinkedHashMap<>();
+                    responseBody.put("id", w.getId());
+                    responseBody.put("known", w.isKnown());
+                    responseBody.put("knownAt", w.getKnownAt());
+                    return ResponseEntity.ok(responseBody);
+                })
                 .orElse(ResponseEntity.notFound().build());
         log.info("setKnown ended: wordId={}, found={}", id, response.getStatusCode().is2xxSuccessful());
         return response;

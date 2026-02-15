@@ -521,6 +521,7 @@ function renderSimilarWordsPanel(sourceWordId, sourceWordText, similarWords, sou
                     <strong>Similar words for "${escapeHtml(sourceWordText)}"</strong>
                     <div class="row-actions">
                         <button type="button" class="secondary js-mark-all-similar" data-source-id="${sourceWordId}">Mark all as known</button>
+                        <button type="button" class="secondary js-mark-all-similar-hide" data-source-id="${sourceWordId}">Mark all as known and Hide</button>
                         <button type="button" class="secondary js-close-similar" data-source-id="${sourceWordId}">Hide</button>
                     </div>
                 </div>
@@ -545,6 +546,8 @@ function renderSimilarWordsPanel(sourceWordId, sourceWordText, similarWords, sou
 }
 
 function bindSimilarPanelActions(panelRow) {
+    updateSimilarMarkAllButtonState(panelRow);
+
     panelRow.querySelector(".js-close-similar")?.addEventListener("click", (event) => {
         const sourceId = Number(event.currentTarget.dataset.sourceId);
         panelRow.remove();
@@ -553,23 +556,20 @@ function bindSimilarPanelActions(panelRow) {
 
     panelRow.querySelector(".js-mark-all-similar")?.addEventListener("click", async (event) => {
         const markAllButton = event.currentTarget;
-        const similarButtons = Array.from(panelRow.querySelectorAll('.js-mark-similar[data-known="false"]'));
-        if (!similarButtons.length) {
-            return;
-        }
-        markAllButton.disabled = true;
-        try {
-            for (const button of similarButtons) {
-                await markSimilarWordFromPanel(button, false);
-            }
-            await updateFooterStats();
-        } finally {
-            markAllButton.disabled = false;
-        }
+        const mode = markAllButton.dataset.mode || "to-known";
+        const targetKnown = mode === "to-known";
+        await applyBulkSimilar(panelRow, targetKnown, false);
+    });
+
+    panelRow.querySelector(".js-mark-all-similar-hide")?.addEventListener("click", async () => {
+        await applyBulkSimilar(panelRow, true, true);
     });
 
     panelRow.querySelectorAll(".js-mark-similar").forEach(button => {
-        button.addEventListener("click", async () => markSimilarWordFromPanel(button, true));
+        button.addEventListener("click", async () => {
+            await markSimilarWordFromPanel(button, true);
+            updateSimilarMarkAllButtonState(panelRow);
+        });
     });
 }
 
@@ -600,6 +600,54 @@ async function markSimilarWordFromPanel(button, refreshStats) {
     } catch (error) {
         button.disabled = false;
         setUploadStatus(error.message || "Failed to update similar word.", true);
+    }
+}
+
+async function applyBulkSimilar(panelRow, targetKnown, hideAfter) {
+    const similarButtons = Array.from(panelRow.querySelectorAll(".js-mark-similar"))
+            .filter(button => (button.dataset.known === "true") !== targetKnown);
+    setBulkSimilarButtonsDisabled(panelRow, true);
+    try {
+        for (const button of similarButtons) {
+            await markSimilarWordFromPanel(button, false);
+        }
+        await updateFooterStats();
+        if (hideAfter) {
+            const sourceId = Number(panelRow.dataset.similarSourceId);
+            panelRow.remove();
+            finalizeKnownSourceRow(sourceId);
+            return;
+        }
+        updateSimilarMarkAllButtonState(panelRow);
+    } finally {
+        if (panelRow.isConnected) {
+            setBulkSimilarButtonsDisabled(panelRow, false);
+        }
+    }
+}
+
+function setBulkSimilarButtonsDisabled(panelRow, disabled) {
+    panelRow.querySelectorAll(".js-mark-all-similar, .js-mark-all-similar-hide")
+            .forEach(button => {
+                button.disabled = disabled;
+            });
+}
+
+function updateSimilarMarkAllButtonState(panelRow) {
+    const markAllButton = panelRow.querySelector(".js-mark-all-similar");
+    if (!markAllButton) {
+        return;
+    }
+    const similarButtons = Array.from(panelRow.querySelectorAll(".js-mark-similar"));
+    const hasUnknown = similarButtons.some(button => button.dataset.known !== "true");
+    if (hasUnknown) {
+        markAllButton.textContent = "Mark all as known";
+        markAllButton.dataset.mode = "to-known";
+        markAllButton.classList.remove("is-undo");
+    } else {
+        markAllButton.textContent = "Mark all as unknown";
+        markAllButton.dataset.mode = "to-unknown";
+        markAllButton.classList.add("is-undo");
     }
 }
 
