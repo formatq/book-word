@@ -14,6 +14,7 @@ const wordsScrollStatus = document.getElementById("words-scroll-status");
 const statsBooks = document.getElementById("stats-books");
 const statsWords = document.getElementById("stats-words");
 const statsLearned = document.getElementById("stats-learned");
+const statsCoverage = document.getElementById("stats-coverage");
 
 const WORDS_PAGE_SIZE = 50;
 let loadedWords = [];
@@ -182,6 +183,7 @@ async function markKnown(wordId, button) {
             }
             applyUnknownLocally(wordId, button);
             removeSimilarPanelBySourceId(Number(wordId));
+            await updateFooterStats();
             return;
         }
 
@@ -201,6 +203,7 @@ async function markKnown(wordId, button) {
         } else {
             removeSimilarPanelBySourceId(wordId);
         }
+        await updateFooterStats();
     } catch (error) {
         button.disabled = false;
         setUploadStatus(error.message || "Failed to update word.", true);
@@ -461,10 +464,17 @@ async function updateFooterStats() {
         statsBooks.textContent = String(books.length);
         statsWords.textContent = String(words.length);
         statsLearned.textContent = String(words.filter(word => word.known).length);
+        const totalFrequency = words.reduce((sum, word) => sum + (word.totalFrequency || 0), 0);
+        const knownFrequency = words
+            .filter(word => word.known)
+            .reduce((sum, word) => sum + (word.totalFrequency || 0), 0);
+        const coverage = totalFrequency > 0 ? (knownFrequency / totalFrequency) * 100 : 0;
+        statsCoverage.textContent = formatCoverage(coverage);
     } catch (_) {
         statsBooks.textContent = "-";
         statsWords.textContent = "-";
         statsLearned.textContent = "-";
+        statsCoverage.textContent = "-";
     }
 }
 
@@ -631,6 +641,11 @@ function setBulkSimilarButtonsDisabled(panelRow, disabled) {
             .forEach(button => {
                 button.disabled = disabled;
             });
+}
+
+function formatCoverage(value) {
+    const rounded = value.toFixed(1);
+    return (rounded.endsWith(".0") ? rounded.slice(0, -2) : rounded) + "%";
 }
 
 function updateSimilarMarkAllButtonState(panelRow) {
