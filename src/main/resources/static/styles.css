@@ -22,6 +22,7 @@ body {
         radial-gradient(circle at 85% 2%, #f0dccf 0, transparent 32%),
         linear-gradient(160deg, #f5f4ef 0%, #eee8dc 100%);
     min-height: 100vh;
+    padding-bottom: 78px;
 }
 
 .page {
@@ -258,6 +259,36 @@ tbody tr {
 
 #words-sentinel {
     height: 1px;
+}
+
+.stats-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom));
+    border-top: 1px solid #d8ccb4;
+    background: rgba(255, 249, 238, 0.95);
+    backdrop-filter: blur(5px);
+}
+
+.stats-item {
+    min-width: 120px;
+    padding: .35rem .7rem;
+    border-radius: 10px;
+    border: 1px solid #e5d8c0;
+    background: #fff8eb;
+    text-align: center;
+}
+
+.stats-label {
+    display: block;
+    color: var(--muted);
+    font-size: .78rem;
 }
 
 @keyframes rise {

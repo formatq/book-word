@@ -11,6 +11,9 @@ const refreshButton = document.getElementById("refresh-button");
 const wordsBody = document.getElementById("words-body");
 const wordsSentinel = document.getElementById("words-sentinel");
 const wordsScrollStatus = document.getElementById("words-scroll-status");
+const statsBooks = document.getElementById("stats-books");
+const statsWords = document.getElementById("stats-words");
+const statsLearned = document.getElementById("stats-learned");
 
 const WORDS_PAGE_SIZE = 50;
 let loadedWords = [];
@@ -36,8 +39,7 @@ function boot() {
 }
 
 async function loadBooksAndWords() {
-    await loadBooks();
-    await loadWords();
+    await Promise.all([loadBooks(), loadWords(), updateFooterStats()]);
 }
 
 async function onUploadSubmit(event) {
@@ -230,6 +232,7 @@ function applyKnownLocally(wordId, button) {
             wordsBody.innerHTML = '<tr><td colspan="6" class="empty">No words for current filters.</td></tr>';
             wordsScrollStatus.textContent = "";
         }
+        bumpLearnedFooterCount();
         return;
     }
 
@@ -240,6 +243,7 @@ function applyKnownLocally(wordId, button) {
     }
     button.textContent = "Already known";
     button.disabled = true;
+    bumpLearnedFooterCount();
 }
 
 function refillViewportIfNeeded() {
@@ -356,4 +360,33 @@ function setupWordsObserver() {
     });
 
     wordsObserver.observe(wordsSentinel);
+}
+
+async function updateFooterStats() {
+    try {
+        const [booksResponse, wordsResponse] = await Promise.all([
+            fetch("/books"),
+            fetch("/words?includeKnown=true&sort=alphabetical")
+        ]);
+        if (!booksResponse.ok || !wordsResponse.ok) {
+            throw new Error("Failed to load footer stats");
+        }
+        const [books, words] = await Promise.all([booksResponse.json(), wordsResponse.json()]);
+        statsBooks.textContent = String(books.length);
+        statsWords.textContent = String(words.length);
+        statsLearned.textContent = String(words.filter(word => word.known).length);
+    } catch (_) {
+        statsBooks.textContent = "-";
+        statsWords.textContent = "-";
+        statsLearned.textContent = "-";
+    }
+}
+
+function bumpLearnedFooterCount() {
+    const current = Number(statsLearned.textContent);
+    if (!Number.isNaN(current)) {
+        statsLearned.textContent = String(current + 1);
+    } else {
+        updateFooterStats();
+    }
 }
