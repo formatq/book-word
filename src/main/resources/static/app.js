@@ -139,8 +139,8 @@ function renderNextWordsChunk(reset = false) {
             <td><span class="badge ${word.known ? "known" : ""}">${word.known ? "Known" : "New"}</span></td>
             <td>
                 <div class="row-actions">
-                    <button type="button" class="secondary js-known-btn" data-id="${word.id}" ${word.known ? "disabled" : ""}>
-                        ${word.known ? "Already known" : "Mark as known"}
+                    <button type="button" class="secondary js-known-btn ${word.known ? "is-undo" : ""}" data-id="${word.id}">
+                        ${word.known ? "Mark as unknown" : "Mark as known"}
                     </button>
                 </div>
             </td>
@@ -171,6 +171,20 @@ function renderNextWordsChunk(reset = false) {
 async function markKnown(wordId, button) {
     try {
         button.disabled = true;
+        const rowWord = loadedWords.find(item => item.id === Number(wordId));
+        const currentlyKnown = rowWord?.known === true;
+        const targetKnown = !currentlyKnown;
+
+        if (!targetKnown) {
+            const marked = await patchWordKnown(wordId, false);
+            if (!marked) {
+                throw new Error("Failed to update word.");
+            }
+            applyUnknownLocally(wordId, button);
+            removeSimilarPanelBySourceId(Number(wordId));
+            return;
+        }
+
         const sourceRow = button.closest("tr");
         const sourceWordText = sourceRow?.querySelector("td strong")?.textContent?.trim() || "";
         const marked = await patchWordKnown(wordId, true);
@@ -257,12 +271,14 @@ function applyKnownLocally(wordId, button = null, options = {}) {
     }
     const knownButton = row.querySelector(".js-known-btn");
     if (knownButton) {
-        knownButton.textContent = "Already known";
-        knownButton.disabled = true;
+        knownButton.textContent = "Mark as unknown";
+        knownButton.disabled = false;
+        knownButton.classList.add("is-undo");
     }
     if (button) {
-        button.textContent = "Already known";
-        button.disabled = true;
+        button.textContent = "Mark as unknown";
+        button.disabled = false;
+        button.classList.add("is-undo");
     }
     if (!includeKnownInput.checked && preserveKnownRow) {
         row.classList.add("known-pending-row");
@@ -271,6 +287,44 @@ function applyKnownLocally(wordId, button = null, options = {}) {
     }
     if (!wasKnown && word) {
         bumpLearnedFooterCount();
+    }
+}
+
+function applyUnknownLocally(wordId, button = null) {
+    const id = Number(wordId);
+    const word = loadedWords.find(item => item.id === id);
+    const wasKnown = word?.known === true;
+    if (word) {
+        word.known = false;
+    }
+
+    const row = button?.closest("tr") || wordsBody.querySelector(`tr[data-word-id="${id}"]`);
+    if (!row) {
+        if (wasKnown) {
+            lowerLearnedFooterCount();
+        }
+        return;
+    }
+
+    const badge = row.querySelector(".badge");
+    if (badge) {
+        badge.classList.remove("known");
+        badge.textContent = "New";
+    }
+    const knownButton = row.querySelector(".js-known-btn");
+    if (knownButton) {
+        knownButton.textContent = "Mark as known";
+        knownButton.disabled = false;
+        knownButton.classList.remove("is-undo");
+    }
+    if (button) {
+        button.textContent = "Mark as known";
+        button.disabled = false;
+        button.classList.remove("is-undo");
+    }
+    row.classList.remove("known-pending-row");
+    if (wasKnown) {
+        lowerLearnedFooterCount();
     }
 }
 
@@ -423,6 +477,15 @@ function bumpLearnedFooterCount() {
     }
 }
 
+function lowerLearnedFooterCount() {
+    const current = Number(statsLearned.textContent);
+    if (!Number.isNaN(current)) {
+        statsLearned.textContent = String(Math.max(0, current - 1));
+    } else {
+        updateFooterStats();
+    }
+}
+
 async function patchWordKnown(wordId, known) {
     const response = await fetch(`/words/${wordId}/known`, {
         method: "PATCH",
@@ -467,8 +530,8 @@ function renderSimilarWordsPanel(sourceWordId, sourceWordText, similarWords, sou
                         <div class="similar-item" data-word-id="${item.id}">
                             <span class="similar-word">${escapeHtml(item.text)}</span>
                             <span class="details-meta">frequency: ${item.totalFrequency}</span>
-                            <button type="button" class="secondary js-mark-similar" data-source-id="${sourceWordId}" data-id="${item.id}" ${item.known ? "disabled" : ""}>
-                                ${item.known ? "Already known" : "Mark as known"}
+                            <button type="button" class="secondary js-mark-similar ${item.known ? "is-undo" : ""}" data-source-id="${sourceWordId}" data-id="${item.id}" data-known="${item.known ? "true" : "false"}">
+                                ${item.known ? "Mark as unknown" : "Mark as known"}
                             </button>
                         </div>
                     `).join("")}
@@ -490,15 +553,19 @@ function bindSimilarPanelActions(panelRow) {
 
     panelRow.querySelector(".js-mark-all-similar")?.addEventListener("click", async (event) => {
         const markAllButton = event.currentTarget;
-        const similarButtons = Array.from(panelRow.querySelectorAll(".js-mark-similar:not(:disabled)"));
+        const similarButtons = Array.from(panelRow.querySelectorAll('.js-mark-similar[data-known="false"]'));
         if (!similarButtons.length) {
             return;
         }
         markAllButton.disabled = true;
-        for (const button of similarButtons) {
-            await markSimilarWordFromPanel(button, false);
+        try {
+            for (const button of similarButtons) {
+                await markSimilarWordFromPanel(button, false);
+            }
+            await updateFooterStats();
+        } finally {
+            markAllButton.disabled = false;
         }
-        await updateFooterStats();
     });
 
     panelRow.querySelectorAll(".js-mark-similar").forEach(button => {
@@ -508,13 +575,24 @@ function bindSimilarPanelActions(panelRow) {
 
 async function markSimilarWordFromPanel(button, refreshStats) {
     const similarWordId = Number(button.dataset.id);
+    const currentlyKnown = button.dataset.known === "true";
+    const targetKnown = !currentlyKnown;
     button.disabled = true;
     try {
-        const marked = await patchWordKnown(similarWordId, true);
+        const marked = await patchWordKnown(similarWordId, targetKnown);
         if (marked) {
-            applyKnownLocally(similarWordId);
-            button.textContent = "Already known";
-            button.disabled = true;
+            if (targetKnown) {
+                applyKnownLocally(similarWordId);
+                button.dataset.known = "true";
+                button.textContent = "Mark as unknown";
+                button.classList.add("is-undo");
+            } else {
+                applyUnknownLocally(similarWordId);
+                button.dataset.known = "false";
+                button.textContent = "Mark as known";
+                button.classList.remove("is-undo");
+            }
+            button.disabled = false;
             if (refreshStats) {
                 await updateFooterStats();
             }
