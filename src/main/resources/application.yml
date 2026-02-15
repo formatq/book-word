@@ -1,0 +1,19 @@
+server:
+  port: 8080
+
+spring:
+
+  datasource:
+    url: jdbc:sqlite:./data/vocabulary.db
+    driver-class-name: org.sqlite.JDBC
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    database-platform: org.hibernate.community.dialect.SQLiteDialect
+  sql:
+    init:
+      mode: never
+  main:
+    banner-mode: off
