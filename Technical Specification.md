@@ -1,172 +1,225 @@
-Technical Specification
-Project: Book Vocabulary Analyzer (v1 — No NLP)
+# Technical Specification
 
-1. Purpose
-Develop a web application that:
-* Accepts EPUB files.
-* Extracts plain text.
-* Splits text into sentences.
-* Extracts words using simple regex.
-* Builds a global vocabulary across multiple books.
-* Allows marking words as known.
-* Stores data in a local SQLite database file.
-* Displays up to two example sentences per word per book.
-Single user. No authentication.
-No NLP, no lemmatization.
+Project: **Book Vocabulary Analyzer** (v1, no NLP)
 
-2. Technology Stack
+## 1. Purpose
+
+Build a local web application that:
+
+- accepts EPUB files
+- extracts text, sentences, and words
+- builds a global vocabulary across imported books
+- tracks known/unknown words
+- stores data in local SQLite
+- shows up to 2 example sentences per word per book
+
+Single-user mode. No authentication.
+No lemmatization/stemming/stop-word filtering.
+
+## 2. Technology Stack
+
 Backend:
-* Java 21
-* Spring Boot 3.5+
-* Spring Web
-* Spring Data JPA
-* Hibernate
-* SQLite (file-based)
-EPUB parsing:
-* epublib
+
+- Java 25
+- Spring Boot 3.5.x
+- Spring Web
+- Spring Data JPA + Hibernate
+- SQLite (`sqlite-jdbc`)
+- epublib 3.1 (EPUB parser)
+
 Build:
-* Maven
-No NLP libraries.
 
-3. Text Processing Rules (Simplified)
-After extracting plain text:
-1. Split into sentences using simple rule:
-    * Split by ., !, ?
-2. Extract words using regex:
-    * [A-Za-z]+
-3. Convert to lowercase.
-4. Ignore:
-    * words with length < 2
-No:
-* lemmatization
-* stemming
-* stop-word filtering
-Example:"Running runs fast." →["running", "runs", "fast"]
-They are treated as different words.
+- Maven
 
-4. Functional Requirements
-4.1 Import Book
-Endpoint:POST /books
+Frontend:
+
+- Spring Boot static resources (`src/main/resources/static`)
+- Vanilla HTML/CSS/JS
+
+## 3. Text Processing Rules
+
+1. Split plain text into sentences by `.` / `!` / `?`
+2. Extract words by regex `[A-Za-z]+`
+3. Lowercase
+4. Skip words shorter than 2 chars
+
+No NLP normalization:
+
+- `"running"` and `"runs"` are different words
+
+## 4. Functional Requirements
+
+### 4.1 Import Book
+
+Endpoint: `POST /books`
+
 Input:
-* Multipart file (EPUB only)
-Processing:
-1. Extract raw text.
-2. Split into sentences.
-3. For each sentence:
-    * extract words using regex
-4. For each word:
-    * find or create Word (by exact lowercase match)
-    * increase frequency in BookWord
-    * if fewer than 2 sentences stored for (book, word):store sentence
-If book with same filename already exists:
-* return 409 Conflict
 
-4.2 Global Word State
-Word:
-* id
-* text (unique)
-* known (boolean, default false)
-Mark known:
-PATCH /words/{id}/known
-Body:{"known": true}
-Default listing excludes known words.
+- multipart form with field `file` (EPUB)
 
-4.3 List Books
-GET /books
-Response:
-* id
-* title
-* fileName
-* importedAt
-
-4.4 List Words
-GET /words
-Query params:
-* bookId (optional)
-* includeKnown (default false)
-* sort (frequency | alphabetical)
 Behavior:
-If bookId present:
-* return words only from that book
-If absent:
-* return global word list
-Sorting:
-* frequency (descending)
-* alphabetical (ascending)
+
+1. Parse EPUB to text
+2. Split into sentences
+3. Extract words for each sentence
+4. Aggregate in memory per word:
+   - total frequency in book
+   - up to 2 sample sentences
+5. Bulk resolve/create `Word`
+6. Bulk save `BookWord` + `Sentence`
+
+Constraints:
+
+- duplicate filename -> `409 Conflict`
+- non-EPUB/invalid upload -> `400 Bad Request`
+
+### 4.2 Books List
+
+Endpoint: `GET /books`
+
 Response fields:
-* id
-* text
-* totalFrequency
-* booksCount
-* known
 
-4.5 Word Details
-GET /words/{id}
-Response:
-* text
-* known
-* books:
-    * bookId
-    * title
-    * frequency
-    * up to 2 example sentences
+- `id`
+- `title`
+- `fileName`
+- `importedAt`
 
-5. Domain Model
-Book
-* id
-* title
-* fileName (unique)
-* importedAt
-Word
-* id
-* text (unique)
-* known
-BookWord
-* id
-* book (ManyToOne)
-* word (ManyToOne)
-* frequency
-Unique constraint:(book_id, word_id)
-Sentence
-* id
-* book (ManyToOne)
-* word (ManyToOne)
-* text
-* orderIndex
-Constraint:Store max 2 per (book, word)
+### 4.3 Words List
 
-6. Database Configuration
-SQLite file:./data/vocabulary.db
-Spring config:
-spring:datasource:url: jdbc:sqlite:./data/vocabulary.dbjpa:hibernate:ddl-auto: updateshow-sql: false
+Endpoint: `GET /words`
 
-7. Architecture
-Package structure:
-com.example.vocabularycontrollerservicerepositorydomaininfrastructureepubtext
-No business logic in controllers.
-All parsing logic inside service layer.
+Query params:
 
-8. Non-Functional Requirements
-* Must handle at least 5 books of 1MB text each.
-* Import may be synchronous in v1.
-* Must prevent duplicate words (unique DB constraint).
-* Data must persist after restart.
+- `bookId` (optional)
+- `includeKnown` (default `false`)
+- `sort` (`frequency` | `alphabetical`)
 
-9. Excluded from v1
-* Lemmatization
-* Stop-word filtering
-* Translation
-* AI
-* PDF support
-* Chapters
-* Statistics
-* Authentication
+Response fields:
 
-10. Acceptance Criteria
-* Upload EPUB.
-* Words extracted and saved.
-* Multiple books supported.
-* Word can be marked known.
-* Known words excluded by default.
-* Word details show up to 2 sentences per book.
-* Data remains after restart.
+- `id`
+- `text`
+- `totalFrequency`
+- `booksCount`
+- `known`
+
+Implementation note:
+
+- uses aggregate DB query for performance (no per-word N+1 reads)
+
+### 4.4 Mark Known
+
+Endpoint: `PATCH /words/{id}/known`
+
+Body:
+
+```json
+{"known": true}
+```
+
+### 4.5 Word Details
+
+Endpoint: `GET /words/{id}`
+
+Response fields:
+
+- `text`
+- `known`
+- `books[]`:
+  - `bookId`
+  - `title`
+  - `frequency`
+  - `exampleSentences` (up to 2)
+
+## 5. Web UI Requirements
+
+UI is served from `/` and must support:
+
+- EPUB upload
+- books filter
+- sorting and known toggle
+- words list with infinite scroll rendering
+- inline `Mark as known` without full list reload
+- per-word expandable examples block
+- fixed footer stats:
+  - total books
+  - total words
+  - learned words
+
+## 6. Domain Model
+
+`Book`
+
+- `id`
+- `title`
+- `fileName` (unique)
+- `importedAt`
+
+`Word`
+
+- `id`
+- `text` (unique)
+- `known`
+
+`BookWord`
+
+- `id`
+- `book` (ManyToOne)
+- `word` (ManyToOne)
+- `frequency`
+
+Constraint:
+
+- unique (`book_id`, `word_id`)
+
+`Sentence`
+
+- `id`
+- `bookWord` (ManyToOne)
+- `text`
+- `orderIndex`
+
+Constraint:
+
+- max 2 sentences per (`book`, `word`) enforced in service
+
+## 7. Database Configuration
+
+SQLite file:
+
+- `./data/vocabulary.db`
+
+Key Spring config:
+
+- `spring.datasource.url=jdbc:sqlite:./data/vocabulary.db`
+- `spring.jpa.hibernate.ddl-auto=update`
+- `spring.jpa.database-platform=org.hibernate.community.dialect.SQLiteDialect`
+
+## 8. Architecture
+
+Package layout:
+
+- `controller`
+- `service`
+- `repository`
+- `domain`
+- `infrastructure` (`epub`, `text`, datasource)
+
+Rules:
+
+- controllers contain no business logic
+- parsing/aggregation logic is in services/infrastructure
+
+## 9. Non-Functional Requirements
+
+- Persist data across restarts
+- Keep import synchronous in v1
+- Avoid duplicate words via unique constraints + service logic
+- Handle multiple books with reasonable performance for local usage
+
+## 10. Exclusions (v1)
+
+- NLP/lemmatization/stemming/stop-word filtering
+- translation
+- AI features
+- PDF support
+- authentication/multi-user

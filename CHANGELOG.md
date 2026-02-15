@@ -1,46 +1,50 @@
 # Changelog
 
-All notable changes to the Book Vocabulary Analyzer project.
+All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-### Added
+### Changed
 
-- **Project setup**
-  - Maven `pom.xml`: Java 21, Spring Boot 3.4, Spring Web, Spring Data JPA, Hibernate, SQLite (xerial), hibernate-community-dialects, epublib-core 3.1 (psiegman repo).
-  - `run.sh`: build (`mvn package -DskipTests`) and run (`java -jar target/vocabulary-1.0.0-SNAPSHOT.jar`).
-  - `application.yml`: SQLite URL `./data/vocabulary.db`, Hibernate DDL update, SQLite dialect.
+- Updated runtime/build baseline:
+  - Java 25
+  - Spring Boot 3.5.10
+- Updated Maven runtime/test JVM args:
+  - `spring-boot-maven-plugin`: `--enable-native-access=ALL-UNNAMED`
+  - `maven-surefire-plugin`: modern JDK/Mockito-compatible `argLine`
 
-- **Infrastructure**
-  - `DataSourceConfig`: custom SQLite `DataSource` and creation of `./data` directory.
-  - `EpubTextExtractor`: EPUB parsing via epublib; single-read `extract(InputStream)` returning title and full plain text; HTML stripped to plain text.
-  - `TextProcessor`: sentence split by `.!?`; word extraction regex `[A-Za-z]+`, lowercase, min length 2; `wordsInSentence()` for (word, sentence) pairs.
+### Backend
 
-- **Domain**
-  - `Book`: id, title, fileName (unique), importedAt.
-  - `Word`: id, text (unique), known (default false).
-  - `BookWord`: id, book, word, frequency; unique (book_id, word_id); one-to-many to Sentence.
-  - `Sentence`: id, bookWord, text, orderIndex; max 2 per (book, word) enforced in service.
+- Refactored `WordService.listWords(...)` to use aggregated query data, avoiding per-word DB access.
+- Added aggregate projection query in `BookWordRepository.summarizeWords(...)`.
+- Refactored `BookService.importBook(...)` into a batch pipeline:
+  - in-memory per-word aggregation
+  - bulk lookup of existing words
+  - bulk insert of missing words
+  - bulk insert of `BookWord` + sentences
+- Added `DISTINCT` to word-details fetch query to avoid duplicate rows on join-fetch.
 
-- **Persistence**
-  - `BookRepository`, `WordRepository`, `BookWordRepository`: JPA repositories with `findByFileName`, `existsByFileName`, `findByTextIgnoreCase`, `findByBookIdAndWordId`, `findByBookId`, `findByWordId`, `findByWordIdWithBookAndSentences`.
+### Frontend
 
-- **Services**
-  - `BookService`: `importBook(MultipartFile)` (409 when filename exists), `listBooks()`, `getBook(id)`.
-  - `WordService`: `listWords(bookId, includeKnown, sort)`, `setKnown(id, known)`, `getWordDetails(id)`; DTOs `WordListItem`, `WordDetails` with `BookOccurrence`.
+- Added built-in UI at `/` (`index.html`, `app.js`, `styles.css`):
+  - EPUB upload
+  - books filter
+  - sorting and known toggle
+  - refresh action
+- Added client-side infinite scroll rendering for words list.
+- Added inline `Mark as known` update without full list reload.
+- Added expandable per-word examples block (`GET /words/{id}`).
+- Added fixed footer with live counters:
+  - books
+  - words
+  - learned words
 
-- **REST API**
-  - `POST /books`: multipart file (EPUB); 201 with book body, 409 on duplicate filename, 400 on invalid input.
-  - `GET /books`: list books (id, title, fileName, importedAt).
-  - `GET /words`: optional `bookId`, `includeKnown` (default false), `sort` (frequency | alphabetical).
-  - `PATCH /words/{id}/known`: body `{"known": true|false}`.
-  - `GET /words/{id}`: word details with text, known, books (bookId, title, frequency, up to 2 example sentences).
+### Tests
 
-- **Application**
-  - `VocabularyApplication`: Spring Boot entry point.
+- Added `WordServiceTest` for aggregate/sorting behavior.
+- Added `BookServiceTest` for batch import behavior.
+- Added `src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker`.
 
-### Technical notes
+### Docs
 
-- No NLP, lemmatization, or stop-word filtering (per spec).
-- Single user, no authentication.
-- Data persists in `./data/vocabulary.db` across restarts.
+- Updated `README.md` and `Technical Specification.md` to match current implementation.

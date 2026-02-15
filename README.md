@@ -1,28 +1,57 @@
 # Book Vocabulary Analyzer
 
-Web application that imports EPUB files, extracts vocabulary, and lets you track words and mark them as known. Data is stored in a local SQLite database.
+Spring Boot application for importing EPUB books, extracting vocabulary, and tracking known words.
+Data is stored in a local SQLite file.
+
+## Features
+
+- Upload EPUB files
+- Extract words from sentences using a simple regex-based parser
+- Global word list across books
+- Mark words as known (hidden by default in the list)
+- Word examples per book (up to 2 sentences)
+- Built-in web UI (`/`) with:
+  - book filter and sorting
+  - infinite scroll over word list
+  - inline "mark as known" updates
+  - expandable examples per word
+  - footer stats (books, words, learned)
 
 ## Build and run
-
-Use `run.sh` to build and run the application:
 
 ```bash
 ./run.sh
 ```
 
-The script builds the project with Maven (`mvn package -DskipTests`) and starts the app. The API is available at `http://localhost:8080`.
+The script runs `mvn -q package -DskipTests` and starts:
+
+```bash
+java -jar target/vocabulary-1.0.0-SNAPSHOT.jar
+```
+
+Open:
+
+- UI: `http://localhost:8080/`
+- API: `http://localhost:8080`
 
 ## API
 
-- **POST /books** — upload an EPUB file (multipart form, field `file`)
-- **GET /books** — list imported books
-- **GET /words** — list words (optional: `bookId`, `includeKnown`, `sort=frequency|alphabetical`)
-- **PATCH /words/{id}/known** — set known flag (body: `{"known": true}`)
-- **GET /words/{id}** — word details with example sentences per book
+- `POST /books` — upload EPUB (multipart form field `file`)
+- `GET /books` — list imported books
+- `GET /words` — list words with optional params:
+  - `bookId`
+  - `includeKnown` (default `false`)
+  - `sort=frequency|alphabetical`
+- `PATCH /words/{id}/known` — set known flag (`{"known": true|false}`)
+- `GET /words/{id}` — word details with per-book examples
 
 ## Requirements
 
-- **Java 21** (Lombok requires JDK 21 to compile; JDK 24+ may fail with a compiler error. Use `JAVA_HOME` pointing to JDK 21 if you have multiple versions.)
+- Java 25
 - Maven
 
-Database file: `./data/vocabulary.db` (created automatically).
+## Notes
+
+- SQLite DB path: `./data/vocabulary.db` (created automatically)
+- `spring-boot:run` includes JVM arg `--enable-native-access=ALL-UNNAMED` for SQLite on modern JDKs
+- Tests are configured for JDK 25 + Mockito compatibility via surefire `argLine`
